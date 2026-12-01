@@ -137,8 +137,8 @@ footer{color:var(--muted);font-size:.85rem;padding:18px 0 40px;border-top:1px so
 </head>
 <body>
 <div class="topbar"><div class="wrap">
+  <a class="topbar-link" href="https://ieltsharper.github.io/portal/" aria-label="Back to the portal" title="Back to the portal">&larr;</a>
   <a class="brand" href="https://ieltsharper.github.io/portal/"><span class="brand-mark" aria-hidden="true">IH</span>IELTS Harper Portal</a>
-  <a class="topbar-link" href="https://ieltsharper.github.io/portal/">&larr; Back to the portal</a>
 </div></div>
 <main class="wrap">
   <div class="hero">
@@ -170,6 +170,19 @@ function norm(s){ return String(s == null ? "" : s).toLowerCase().replace(/[’'
 function answers(el){ return JSON.parse(el.getAttribute("data-ans")); }
 function isRight(el, v){ var n = norm(v); return n !== "" && answers(el).some(function(a){ return norm(a) === n; }); }
 function show(el){ return answers(el)[0]; }
+function clip(s, n){ s = String(s).replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+function numOf(id){ return id.slice(id.lastIndexOf("-") + 1); }
+var hwSync = null; /* set below on the homework page: saves the checked results for the teacher */
+function hwRecord(blk, right, total, res){
+  if (MODE !== "homework") return;
+  var title = $('.tab[data-sec="' + blk.closest(".sec").id + '"]').textContent;
+  var head = clip(($("h3", blk) || {textContent: ""}).textContent.replace(/^\d+\.\s*/, ""), 40), wrong = [];
+  res.forEach(function(x){
+    if (!x.ok) wrong.push(clip(title + " · " + head + " · Q" + numOf(x.id) + ": wrote “" + (x.given || "(blank)") + "” (right: “" + x.right + "”)", 390));
+  });
+  state.hw = state.hw || {};
+  state.hw[blk.getAttribute("data-blk")] = {right: right, total: total, wrong: wrong};
+}
 
 /* ---- restore + wire inputs ---- */
 $$(".gap").forEach(function(el){
@@ -233,6 +246,7 @@ function checkBlock(blk){
   var bs = $(".blk-score", blk);
   if (bs) bs.textContent = right + " / " + list.length;
   state.done[blk.getAttribute("data-blk")] = right + "/" + list.length;
+  hwRecord(blk, right, list.length, res);
   save(); refresh();
   return {right: right, total: list.length, res: res};
 }
@@ -251,7 +265,9 @@ function resetBlock(blk){
   });
   $(".blk-score", blk).textContent = "";
   delete state.done[blk.getAttribute("data-blk")];
+  if (state.hw) delete state.hw[blk.getAttribute("data-blk")];
   save(); refresh();
+  if (hwSync) hwSync(false);
 }
 function refresh(){
   $$(".sec").forEach(function(sec){
@@ -274,6 +290,7 @@ $$(".blk").forEach(function(blk){
     var empty = items(blk).filter(function(el){ return el.classList.contains("opts") ? !state.v[el.getAttribute("data-id")] : !el.value; }).length;
     if (empty && !confirm(empty + " answer(s) are still empty. Check anyway?")) return;
     checkBlock(blk);
+    if (hwSync) hwSync(true);
   });
   if (rs) rs.addEventListener("click", function(){ resetBlock(blk); });
   if (sg) sg.addEventListener("click", function(){
@@ -301,8 +318,9 @@ openSec((location.hash || "").slice(1) || (state.last || ""));
 window.addEventListener("hashchange", function(){ openSec(location.hash.slice(1)); });
 refresh();
 
-/* ---- compulsory test: name, finish, send to the portal ---- */
-if (MODE === "test") (function(){
+/* ---- name + sending to the portal: compulsory test (on Finish) and homework (after each Check) ---- */
+if (MODE === "test" || MODE === "homework") (function(){
+  var IS_TEST = MODE === "test";
   var TEST = "@@TESTID@@";
   var API_URL = "https://script.google.com/macros/s/AKfycbwKm1zvqca2-WO20f49M4mNW2qn9Aq4uxJZ3_bnQrErWPL5TN4jHycXZUQBDJ1W7wWg/exec";
   var PORTAL = "https://ieltsharper.github.io/portal/";
@@ -312,15 +330,23 @@ if (MODE === "test") (function(){
   function cleanName(s){ return String(s || "").normalize("NFC").replace(/\s+/g, " ").trim(); }
   function nameProblem(n){ return (n.length < 2 || n.length > 40 || !/\p{L}/u.test(n) || /[<>]/.test(n)) ? "Please type your name (2-40 letters)." : ""; }
   function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
-  function clip(s, n){ s = String(s).replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
   var who = $("#who"), panel = $("#result"), finishBox = $("#finish");
-  var overlay = null, after = null;
+  var overlay = null, after = null, hwStatus = "", hwBusy = false, hwAgain = false;
 
   function setInert(on){ $$("nav.topbar, .topbar, main").forEach(function(el){ if (on) el.setAttribute("inert", ""); else el.removeAttribute("inert"); }); }
   function drawWho(){
     var n = token() ? "" : storedName();
     if (state.fin) { who.hidden = true; return; }
+    if (!IS_TEST && !token() && !n) { who.hidden = true; return; }
     who.hidden = false;
+    if (!IS_TEST) {
+      who.innerHTML = (token()
+        ? "You are signed in to the portal. Your results are saved for your teacher with your portal name."
+        : "Your results are saved for your teacher under the name <strong>" + esc(n) + "</strong> <button type=\"button\" class=\"link-btn\" id=\"change-name\">Change</button>") +
+        (hwStatus ? " <strong>" + esc(hwStatus) + "</strong>" : "");
+      var hb = $("#change-name"); if (hb) hb.addEventListener("click", function(){ askName(true); });
+      return;
+    }
     who.innerHTML = token()
       ? "You are signed in to the portal. Your result will be sent to your teacher with your portal name."
       : "Your result will be sent to your teacher under the name <strong>" + esc(n) + "</strong> <button type=\"button\" class=\"link-btn\" id=\"change-name\">Change</button>";
@@ -330,12 +356,13 @@ if (MODE === "test") (function(){
     if (overlay) overlay.remove();
     overlay = document.createElement("div"); overlay.className = "name-overlay";
     overlay.innerHTML = "<form class=\"name-box\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"nm-title\" novalidate>" +
-      "<h2 id=\"nm-title\">" + (change ? "Change your name" : "Before you start: what is your name?") + "</h2>" +
-      "<p>This test is compulsory. When you finish, your score and your answers are sent to your teacher under this name.</p>" +
+      "<h2 id=\"nm-title\">" + (change ? "Change your name" : IS_TEST ? "Before you start: what is your name?" : "What is your name?") + "</h2>" +
+      (IS_TEST ? "<p>This test is compulsory. When you finish, your score and your answers are sent to your teacher under this name.</p>"
+               : "<p>Your teacher can see your homework results (your score for each exercise and your mistakes) under this name.</p>") +
       "<p><strong>Please use only one name on this website</strong>, spelt the same way every time (for example, your full name), the same name as on the Reading and Listening pages.</p>" +
       "<label for=\"nm-input\">Your name</label><input id=\"nm-input\" type=\"text\" autocomplete=\"name\" maxlength=\"40\" spellcheck=\"false\">" +
       "<p class=\"name-error\" id=\"nm-error\" role=\"alert\"></p>" +
-      "<div class=\"name-actions\"><button type=\"submit\" class=\"btn primary\">" + (change ? "Save name" : "Start the test") + "</button>" +
+      "<div class=\"name-actions\"><button type=\"submit\" class=\"btn primary\">" + (change || !IS_TEST ? "Save name" : "Start the test") + "</button>" +
       (change ? "<button type=\"button\" class=\"btn\" id=\"nm-cancel\">Cancel</button>" : "") + "</div>" +
       "<p style=\"margin-top:12px\">Have an IELTS Harper Portal account? <a href=\"" + PORTAL + "\" target=\"_blank\" rel=\"noopener\">Sign in to the portal</a>, then reload this page.</p></form>";
     document.body.appendChild(overlay); setInert(true);
@@ -358,7 +385,6 @@ if (MODE === "test") (function(){
     });
   }
 
-  function numOf(id){ return id.slice(id.lastIndexOf("-") + 1); }
   function mark(){
     var secs = [], wrong = [], written = [], right = 0, total = 0;
     $$(".sec").forEach(function(sec){
@@ -416,6 +442,50 @@ if (MODE === "test") (function(){
       .catch(function(){ f.sending = false; f.err = "no connection. Check your internet and press Send again."; save(); drawResult(); });
   }
 
+
+  /* homework: every "Check answers" saves the checked results for the teacher (same action, no e-mail to the teacher) */
+  function hwPayload(){
+    var secs = [], wrong = [], right = 0, total = 0, any = false;
+    $$(".sec").forEach(function(sec){
+      var blks = $$(".blk[data-checkable]", sec), sr = 0, st = 0, n = 0;
+      blks.forEach(function(blk){
+        var rec = state.hw && state.hw[blk.getAttribute("data-blk")];
+        st += rec ? rec.total : items(blk).length;
+        if (rec) { n++; sr += rec.right; rec.wrong.forEach(function(w){ wrong.push(w); }); }
+      });
+      if (!blks.length) return;
+      if (n) any = true;
+      var title = $('.tab[data-sec="' + sec.id + '"]').textContent;
+      secs.push({title: clip(title + (n < blks.length ? " (" + n + " of " + blks.length + " parts checked)" : ""), 80), correct: sr, total: st});
+      right += sr; total += st;
+    });
+    return any ? {test: TEST, correct: right, total: total, sections: secs, wrong: wrong.slice(0, 150), written: []} : null;
+  }
+  function hwSend(ask){
+    var tok = token(), name = storedName();
+    if (!tok && !name) { if (ask) { after = function(){ hwSend(false); }; askName(false); } return; }
+    var payload = hwPayload();
+    if (!payload) return;
+    var sig = JSON.stringify(payload);
+    if (state.hwSig === sig) { hwStatus = "✓ Saved"; drawWho(); return; }
+    if (hwBusy) { hwAgain = true; return; }
+    if (name) payload.name = name;
+    hwBusy = true; hwStatus = "Saving…"; drawWho();
+    function done(msg){ hwBusy = false; hwStatus = msg; drawWho(); if (hwAgain) { hwAgain = false; hwSend(false); } }
+    fetch(API_URL, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, redirect: "follow", credentials: "omit",
+      body: JSON.stringify({action: "pagetest.result", token: tok, payload: payload})})
+      .then(function(r){ return r.json(); })
+      .then(function(env){
+        if (env.ok) { state.hwSig = sig; save(); done("✓ Saved"); }
+        else if (env.error.code === "invalid" && /name/i.test(env.error.message)) {
+          try { localStorage.removeItem(NAME_KEY); } catch (e) {}
+          hwBusy = false; hwStatus = ""; drawWho(); after = function(){ hwSend(false); }; askName(false, env.error.message);
+        } else done("Not saved yet: " + env.error.message);
+      })
+      .catch(function(){ done("Not saved yet: no connection. Check an exercise again to retry."); });
+  }
+
+  if (IS_TEST) {
   $("#finish-btn").addEventListener("click", function(){
     var left = {}, empty = 0;
     items(document).forEach(function(el){
@@ -446,6 +516,11 @@ if (MODE === "test") (function(){
   } else {
     drawWho();
     if (!token() && !storedName()) askName(false);
+  }
+  } else {
+    hwSync = hwSend;
+    drawWho();
+    if (state.hw && (token() || storedName())) hwSend(false);
   }
 })();
 })();

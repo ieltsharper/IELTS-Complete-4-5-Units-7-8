@@ -417,7 +417,7 @@ VOCAB_SECS = ['ex1', 'ex2', 'ex3', 'ex4', 'ex5', 'ex6']
 BOOK = ('Complete IELTS Bands 4-5 by Guy Brook-Hart and Vanessa Jakeman with David Jay, Cambridge University Press, 2012')
 
 PAGES = [
-    dict(file='test.html', mode='test', secs=TEST_SECS, key='ih.complete45.units78.test.v1',
+    dict(file='test.html', mode='test', secs=TEST_SECS, key='ih.complete45.units78.test.v1', testid='complete45-units78',
          title='Complete IELTS 4-5 · Units 7-8 Test',
          eyebrow='Complete IELTS Bands 4-5 · Units 7 and 8 · Compulsory test',
          h1='Units 7-8 Test',
@@ -427,11 +427,11 @@ PAGES = [
          group='Compulsory test',
          sources=(BOOK + ': Student&rsquo;s Book p.86-87 (Vocabulary and grammar review, Units 7 and 8); Teacher&rsquo;s Book p.97-98 '
                   '(Progress test, Units 7 and 8). Book extracts are reproduced for classroom use by the teacher.')),
-    dict(file='vocabulary.html', mode='homework', secs=VOCAB_SECS, key='ih.complete45.units78.vocab.v1',
+    dict(file='vocabulary.html', mode='homework', secs=VOCAB_SECS, key='ih.complete45.units78.vocab.v1', testid='complete45-units78-homework',
          title='Complete IELTS 4-5 · Units 7-8 Vocabulary Extension',
          eyebrow='Complete IELTS Bands 4-5 · Units 7 and 8 · Homework',
          h1='Vocabulary Extension',
-         sub='Six exercises on the vocabulary of Units 7 and 8. Type or choose your answers, then press <b>Check answers</b>. Your work is saved on this device.',
+         sub='Six exercises on the vocabulary of Units 7 and 8. Type or choose your answers, then press <b>Check answers</b>. Your work is saved on this device, and your results are saved for your teacher under your name.',
          group='Exercises 1 to 6',
          sources=('Word lists: ' + BOOK + ', Teacher&rsquo;s Book p.85 and p.96 (Vocabulary extension). '
                   'Exercises 1 to 6 are original materials written from those word lists.')),
@@ -468,8 +468,8 @@ for cfg in PAGES:
     page = TPL
     for k, val in (('@@TITLE@@', cfg['title']), ('@@EYEBROW@@', cfg['eyebrow']), ('@@H1@@', cfg['h1']), ('@@SUB@@', cfg['sub']),
                    ('@@SOURCES@@', cfg['sources']), ('@@MODE@@', cfg['mode']), ('@@KEY@@', cfg['key']),
-                   ('@@TESTID@@', 'complete45-units78'),
-                   ('@@HERO_EXTRA@@', HERO_EXTRA_TEST if cfg['mode'] == 'test' else ''),
+                   ('@@TESTID@@', cfg['testid']),
+                   ('@@HERO_EXTRA@@', HERO_EXTRA_TEST if cfg['mode'] == 'test' else '<p class="who" id="who" hidden></p>'),
                    ('@@AFTER@@', AFTER_TEST if cfg['mode'] == 'test' else ''),
                    ('@@TABS@@', tabs), ('@@SECTIONS@@', '\n'.join(secs))):
         page = page.replace(k, val)
@@ -493,8 +493,8 @@ landing = '''<!DOCTYPE html>
 </head>
 <body>
 <div class="topbar"><div class="wrap">
+  <a class="topbar-link" href="https://ieltsharper.github.io/portal/" aria-label="Back to the portal" title="Back to the portal">&larr;</a>
   <a class="brand" href="https://ieltsharper.github.io/portal/"><span class="brand-mark" aria-hidden="true">IH</span>IELTS Harper Portal</a>
-  <a class="topbar-link" href="https://ieltsharper.github.io/portal/">&larr; Back to the portal</a>
 </div></div>
 <main class="wrap">
   <div class="hero">
